@@ -1,0 +1,8 @@
+Mo hinh,MAE,RMSE
+Naive: ngay mai = hom nay,1.314,1.684
+Trung binh 7 ngay truoc,2.065,2.459
+LR chi theo thoi gian (xu huong),7.116,8.065
+LR theo lag (k=1),1.296,1.669
+LR theo lag (k=3),1.291,1.673
+LR theo lag (k=7),1.35,1.692
+"LR theo lag (k=11, TB truot 30) - chon boi validation",1.337,1.708
