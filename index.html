@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ML14 | Dự báo nhiệt độ trung bình ngày kế tiếp - ĐH Nha Trang</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@0.469.0"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                            700: '#0369a1',
+                            800: '#075985',
+                            900: '#0c4a6e',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .tab-active {
+            border-bottom: 2px solid #0284c7;
+            color: #0284c7;
+            font-weight: 600;
+            background-color: #f0f9ff;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            height: 320px;
+        }
+        /* Custom scrollbar for tables */
+        .custom-scroll::-webkit-scrollbar {
+            height: 6px;
+            width: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: #f1f5f9;
+            border-radius: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 4px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+        .dropzone-active {
+            border-color: #0284c7 !important;
+            background-color: #e0f2fe !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-slate-900 text-white shadow-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-start gap-3">
+                    <div class="bg-brand-600 p-2.5 rounded-xl shrink-0 shadow-inner">
+                        <i data-lucide="thermometer-sun" class="w-6 h-6 text-white"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2 text-xs text-brand-100 font-medium mb-0.5">
+                            <span class="bg-brand-800 px-2 py-0.5 rounded">MÃ ĐỀ TÀI: ML14</span>
+                            <span>TRƯỜNG ĐẠI HỌC NHA TRANG • KHOA CNTT</span>
+                        </div>
+                        <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white leading-snug">
+                            Dự báo nhiệt độ trung bình ngày kế tiếp bằng hồi quy tuyến tính theo thời gian
+                        </h1>
+                        <p class="text-xs text-slate-300 mt-0.5">
+                            Đồ án cơ sở ngành Khoa học máy tính • GVHD: <span class="text-white font-medium">Thầy Mai Cường Thọ</span>
+                        </p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <button id="btnLoadDemoTop" class="flex items-center gap-2 bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition shadow-sm cursor-pointer">
+                        <i data-lucide="database" class="w-4 h-4"></i>
+                        <span>Tải dữ liệu mẫu (2013–2017)</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="bg-white border-b border-slate-200 sticky top-[76px] md:top-[84px] z-20 shadow-sm overflow-x-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex space-x-1 sm:space-x-2 min-w-max">
+                <button data-tab="overview" class="tab-btn tab-active flex items-center gap-2 px-4 py-3 text-sm transition cursor-pointer">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>1. Tổng quan & Dữ liệu</span>
+                </button>
+                <button data-tab="features" class="tab-btn text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center gap-2 px-4 py-3 text-sm font-medium transition cursor-pointer">
+                    <i data-lucide="git-branch" class="w-4 h-4"></i>
+                    <span>2. Đặc trưng trễ (Lag) & Rolling Mean</span>
+                </button>
+                <button data-tab="training" class="tab-btn text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center gap-2 px-4 py-3 text-sm font-medium transition cursor-pointer">
+                    <i data-lucide="line-chart" class="w-4 h-4"></i>
+                    <span>3. Huấn luyện & Đánh giá</span>
+                </button>
+                <button data-tab="predict" class="tab-btn text-slate-600 hover:text-slate-900 hover:bg-slate-50 flex items-center gap-2 px-4 py-3 text-sm font-medium transition cursor-pointer">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>4. Dự báo thử nghiệm (t+1)</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+        
+        <!-- Toast / Notification Banner -->
+        <div id="statusBanner" class="hidden mb-6 rounded-xl p-4 flex items-start gap-3 border shadow-sm transition-all">
+            <i id="statusIcon" data-lucide="info" class="w-5 h-5 shrink-0 mt-0.5"></i>
+            <div class="text-sm flex-grow" id="statusText"></div>
+            <button onclick="document.getElementById('statusBanner').classList.add('hidden')" class="text-slate-400 hover:text-slate-600">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+
+        <!-- TAB 1: TỔNG QUAN & DỮ LIỆU -->
+        <section id="tab-overview" class="tab-content space-y-6">
+            <!-- Data Import Panel -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900 flex items-center gap-2">
+                            <i data-lucide="upload-cloud" class="w-5 h-5 text-brand-600"></i>
+                            Nguồn dữ liệu đầu vào (CSV)
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Xử lý hoàn toàn trực tiếp trên trình duyệt (Client-side). Dữ liệu của bạn không bị gửi đi bất cứ đâu.</p>
+                    </div>
+                    <span id="dataSourceBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                        <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+                        Chưa nạp dữ liệu
+                    </span>
+                </div>
+
+                <div id="dropzone" class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 transition">
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-col gap-2">
+                        <label class="text-xs font-semibold text-slate-700 uppercase tracking-wide flex items-center justify-between">
+                            <span>1. File Train (DailyDelhiClimateTrain.csv)</span>
+                            <span id="trainFileStatus" class="text-slate-400 font-normal normal-case">Chưa chọn</span>
+                        </label>
+                        <input type="file" id="trainFileInput" accept=".csv" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer" />
+                    </div>
+                    <div class="bg-white p-4 rounded-xl border border-slate-200 flex flex-col gap-2">
+                        <label class="text-xs font-semibold text-slate-700 uppercase tracking-wide flex items-center justify-between">
+                            <span>2. File Test (DailyDelhiClimateTest.csv)</span>
+                            <span id="testFileStatus" class="text-slate-400 font-normal normal-case">Chưa chọn</span>
+                        </label>
+                        <input type="file" id="testFileInput" accept=".csv" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-brand-50 file:text-brand-700 hover:file:bg-brand-100 cursor-pointer" />
+                    </div>
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+                    <p class="text-xs text-slate-500">
+                        * Mẹo: Kéo thả cả 2 file CSV của Kaggle (Train và Test) vào khung trên. Trang không còn dữ liệu mẫu để tránh nhầm với dữ liệu thật.
+                    </p>
+                    <button id="btnLoadDemoMain" class="text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                        Tải dữ liệu mẫu (Delhi 2013–2017)
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Stats Cards -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Tổng số quan sát</p>
+                    <div class="mt-1 flex items-baseline gap-2">
+                        <span id="statTotalRows" class="text-2xl font-bold text-slate-900">-</span>
+                        <span id="statSplitDetail" class="text-xs text-slate-500">Train / Test</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Nhiệt độ TB (`meantemp`)</p>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span id="statMeanTemp" class="text-2xl font-bold text-brand-600">-</span>
+                        <span class="text-sm text-slate-500">°C</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Biên độ (Min – Max)</p>
+                    <div class="mt-1 flex items-baseline gap-1">
+                        <span id="statMinMax" class="text-xl sm:text-2xl font-bold text-slate-900">-</span>
+                        <span class="text-sm text-slate-500">°C</span>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Kiểm tra chất lượng</p>
+                    <div id="statQuality" class="mt-1 text-sm font-semibold text-emerald-600 flex items-center gap-1.5">
+                        <i data-lucide="shield-check" class="w-4 h-4"></i>
+                        <span>Chưa kiểm tra</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Boundary & Data Integrity Check -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <div class="flex items-center justify-between mb-3">
+                        <div>
+                            <h3 class="text-sm font-semibold text-slate-900">Biểu đồ chuỗi thời gian tổng thể (`meantemp`)</h3>
+                            <p class="text-xs text-slate-500">Thể hiện rõ ranh giới giữa tập Huấn luyện (Train) và tập Kiểm thử (Test)</p>
+                        </div>
+                        <div class="flex items-center gap-3 text-xs">
+                            <span class="flex items-center gap-1"><span class="w-3 h-1 bg-brand-600 rounded"></span> Train</span>
+                            <span class="flex items-center gap-1"><span class="w-3 h-1 bg-amber-500 rounded"></span> Test</span>
+                        </div>
+                    </div>
+                    <div class="chart-container">
+                        <canvas id="overviewChart"></canvas>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col gap-4">
+                    <h3 class="text-sm font-semibold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="check-square" class="w-4 h-4 text-brand-600"></i>
+                        Kiểm tra trùng lặp & Dữ liệu thiếu
+                    </h3>
+                    <div id="integrityReport" class="space-y-3 text-xs text-slate-600 flex-grow">
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <p class="font-medium text-slate-800 mb-1">1. Trùng lặp ngày trong Train / Test</p>
+                            <p id="checkInternalDup">Đang chờ dữ liệu...</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <p class="font-medium text-slate-800 mb-1">2. Ranh giới giữa Train và Test</p>
+                            <p id="checkBoundaryDup">Đang chờ dữ liệu...</p>
+                        </div>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                            <p class="font-medium text-slate-800 mb-1">3. Giá trị thiếu (NaN / Null)</p>
+                            <p id="checkMissingValues">Đang chờ dữ liệu...</p>
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-slate-500 bg-brand-50/70 p-3 rounded-xl border border-brand-100">
+                        <strong>Nguyên tắc đề tài ML14:</strong> Chỉ dự báo 1 ngày trước bằng nhiệt độ quá khứ; tuyệt đối không dùng dữ liệu tương lai và loại bỏ ngày trùng ở ranh giới train/test nếu có.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: ĐẶC TRƯNG TRỄ (LAG) & TRUNG BÌNH TRƯỢT -->
+        <section id="tab-features" class="tab-content hidden space-y-6">
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-base font-semibold text-slate-900">Thiết kế đặc trưng trễ (Lag Features) & Trung bình trượt</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            Biến đổi chuỗi thời gian y(t) thành bài toán học có giám sát để dự báo y(t+1) chỉ từ các quan sát đã biết trong quá khứ.
+                        </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-4">
+                        <div class="flex flex-col">
+                            <label for="lagSelect" class="text-xs font-semibold text-slate-700 mb-1">Số ngày trễ (k): <span id="lagValDisplay" class="text-brand-600">7</span></label>
+                            <input type="range" id="lagSelect" min="1" max="14" value="7" class="w-36 accent-brand-600 cursor-pointer">
+                        </div>
+                        <div class="flex flex-col">
+                            <label for="rollingSelect" class="text-xs font-semibold text-slate-700 mb-1">Cửa sổ TB trượt (Rolling)</label>
+                            <select id="rollingSelect" class="text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 focus:outline-none focus:border-brand-500">
+                                <option value="3">3 ngày (MA3)</option>
+                                <option value="7" selected>7 ngày (MA7)</option>
+                                <option value="14">14 ngày (MA14)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Formula Explanation -->
+                <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                        <p class="font-semibold text-slate-800">Công thức tạo đặc trưng trễ (No Data Leakage):</p>
+                        <p class="text-slate-600">Tại ngày mục tiêu <strong>t+1</strong>, véc-tơ đặc trưng đầu vào gồm <strong>k</strong> ngày ngay trước đó:</p>
+                        <code class="block bg-white px-3 py-2 rounded-lg border border-slate-200 text-brand-700 font-mono">
+                            X(t+1) = [ meantemp(t), meantemp(t-1), ..., meantemp(t-k+1) ]
+                        </code>
+                    </div>
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                        <p class="font-semibold text-slate-800">Trung bình trượt (Rolling Mean) chỉ dùng quá khứ:</p>
+                        <p class="text-slate-600">Giá trị trung bình trượt tại bước <strong>t</strong> được tính từ cửa sổ <strong>m</strong> ngày kết thúc ở ngày <strong>t</strong>:</p>
+                        <code class="block bg-white px-3 py-2 rounded-lg border border-slate-200 text-emerald-700 font-mono">
+                            MA_m(t) = ( y(t) + y(t-1) + ... + y(t-m+1) ) / m
+                        </code>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Rolling Mean Chart -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <h3 class="text-sm font-semibold text-slate-900 mb-1">Biểu đồ nhiệt độ thực tế và đường trung bình trượt</h3>
+                <p class="text-xs text-slate-500 mb-4">Hiển thị 180 ngày gần nhất của tập Train để quan sát rõ độ mượt của đường Moving Average</p>
+                <div class="chart-container">
+                    <canvas id="rollingChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Lag Preview Table -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-semibold text-slate-900">Bảng minh họa ma trận đặc trưng trễ (15 dòng đầu sau khi tạo Lag)</h3>
+                    <span class="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full font-medium">
+                        Đảm bảo không rò rỉ tương lai
+                    </span>
+                </div>
+                <div class="overflow-x-auto custom-scroll border border-slate-200 rounded-xl">
+                    <table class="min-w-full text-xs text-left border-collapse">
+                        <thead id="lagTableHead" class="bg-slate-100 text-slate-700 font-semibold"></thead>
+                        <tbody id="lagTableBody" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: HUẤN LUYỆN & ĐÁNH GIÁ -->
+        <section id="tab-training" class="tab-content hidden space-y-6">
+            <!-- Control Bar -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base font-semibold text-slate-900">Huấn luyện & Đánh giá: Linear Regression vs Naive Baseline</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">
+                        Thuật toán hồi quy tuyến tính (Ordinary Least Squares / Normal Equation) cài đặt thuần bằng JavaScript. Tự động chọn `lag` tối ưu trên tập Validation.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-2 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 text-xs">
+                        <label for="valRatio" class="font-medium text-slate-700">Tỷ lệ Validation:</label>
+                        <select id="valRatio" class="bg-white border border-slate-300 rounded px-2 py-1 font-medium text-slate-800">
+                            <option value="y2016" selected>Năm 2016 (khớp mã Python)</option>
+                            <option value="0.1">10% cuối Train</option>
+                            <option value="0.15">15% cuối Train</option>
+                            <option value="0.2">20% cuối Train</option>
+                        </select>
+                    </div>
+                    <button id="btnRunModel" class="bg-brand-600 hover:bg-brand-500 text-white text-sm font-medium px-4 py-2 rounded-lg transition shadow-sm flex items-center gap-2 cursor-pointer">
+                        <i data-lucide="play" class="w-4 h-4"></i>
+                        <span>Chạy huấn luyện & Đánh giá</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Metrics Comparison Cards -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Số Lag tối ưu (Validation)</p>
+                    <p id="resBestLag" class="text-2xl font-bold text-brand-600 mt-1">-</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Chọn dựa trên RMSE nhỏ nhất</p>
+                </div>
+                <div class="bg-white rounded-2xl border-2 border-brand-200 p-4 shadow-sm bg-brand-50/30">
+                    <p class="text-xs font-semibold text-brand-800">Linear Regression (Test)</p>
+                    <div class="mt-1 flex items-baseline gap-3">
+                        <div>
+                            <span class="text-[11px] text-slate-500">MAE: </span>
+                            <span id="resLRMae" class="text-xl font-bold text-slate-900">-</span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] text-slate-500">RMSE: </span>
+                            <span id="resLRRmse" class="text-xl font-bold text-brand-700">-</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Naive Baseline (Test)</p>
+                    <div class="mt-1 flex items-baseline gap-3">
+                        <div>
+                            <span class="text-[11px] text-slate-500">MAE: </span>
+                            <span id="resNaiveMae" class="text-xl font-bold text-slate-700">-</span>
+                        </div>
+                        <div>
+                            <span class="text-[11px] text-slate-500">RMSE: </span>
+                            <span id="resNaiveRmse" class="text-xl font-bold text-slate-700">-</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+                    <p class="text-xs font-medium text-slate-500">Cải thiện so với Naive</p>
+                    <p id="resImprovement" class="text-xl font-bold text-emerald-600 mt-1">-</p>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Giảm sai số RMSE trên tập Test</p>
+                </div>
+            </div>
+
+            <!-- Model Equation -->
+            <div class="bg-slate-900 text-slate-100 rounded-2xl p-5 shadow-sm">
+                <h3 class="text-xs font-semibold text-brand-300 uppercase tracking-wider mb-2">Phương trình hồi quy tuyến tính học được</h3>
+                <div id="equationDisplay" class="font-mono text-xs sm:text-sm leading-relaxed break-words text-slate-100">
+                    Chưa huấn luyện mô hình...
+                </div>
+            </div>
+
+            <!-- Test Prediction Chart & Validation Chart -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-1">So sánh Thực tế vs Dự báo trên tập Test</h3>
+                    <p class="text-xs text-slate-500 mb-4">Đường xanh dương là Linear Regression, đường cam đứt nét là Naive Baseline (ŷ(t+1) = y(t))</p>
+                    <div class="chart-container">
+                        <canvas id="testPredChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-1">Chọn Lag trên tập Validation</h3>
+                    <p class="text-xs text-slate-500 mb-4">RMSE và MAE theo từng số ngày trễ k từ 1 đến 14</p>
+                    <div class="chart-container">
+                        <canvas id="valLagChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monthly Error Analysis -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-1">Phân tích sai số MAE theo tháng (Tập Test)</h3>
+                    <p class="text-xs text-slate-500 mb-4">So sánh sai số trung bình tuyệt đối giữa hai mô hình theo từng tháng</p>
+                    <div class="chart-container">
+                        <canvas id="monthlyErrorChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm flex flex-col">
+                    <h3 class="text-sm font-semibold text-slate-900 mb-3">Bảng chi tiết sai số theo tháng</h3>
+                    <div class="overflow-x-auto custom-scroll border border-slate-200 rounded-xl flex-grow">
+                        <table class="min-w-full text-xs text-left border-collapse">
+                            <thead class="bg-slate-100 text-slate-700 font-semibold">
+                                <tr>
+                                    <th class="px-4 py-2.5 border-b">Tháng</th>
+                                    <th class="px-4 py-2.5 border-b">Số mẫu</th>
+                                    <th class="px-4 py-2.5 border-b">MAE (Linear Reg)</th>
+                                    <th class="px-4 py-2.5 border-b">MAE (Naive)</th>
+                                    <th class="px-4 py-2.5 border-b">Chênh lệch</th>
+                                </tr>
+                            </thead>
+                            <tbody id="monthlyErrorTableBody" class="divide-y divide-slate-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: DỰ BÁO THỬ NGHIỆM -->
+        <section id="tab-predict" class="tab-content hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Input Panel -->
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div>
+                            <h2 class="text-base font-semibold text-slate-900">Dự báo thử nghiệm ngày kế tiếp (t+1)</h2>
+                            <p class="text-xs text-slate-500 mt-0.5">Nhập nhiệt độ trung bình (°C) của <strong id="predKLabel">k</strong> ngày gần nhất đã quan sát hoặc chọn nhanh 1 ngày từ tập dữ liệu.</p>
+                        </div>
+                        <button id="btnPickSampleDay" class="text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 border border-brand-200 px-3 py-2 rounded-lg transition cursor-pointer shrink-0">
+                            Lấy mẫu từ ngày cuối tập Test
+                        </button>
+                    </div>
+
+                    <div id="predictInputsGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+                        <!-- Dynamic inputs generated here -->
+                    </div>
+
+                    <div class="flex items-center gap-3 pt-2">
+                        <button id="btnCalculatePred" class="bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition shadow-sm flex items-center gap-2 cursor-pointer">
+                            <i data-lucide="calculator" class="w-4 h-4"></i>
+                            <span>Tính toán dự báo t+1</span>
+                        </button>
+                        <button id="btnRandomDay" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium px-4 py-2.5 rounded-lg transition cursor-pointer">
+                            Chọn ngẫu nhiên 1 ngày
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Result Card -->
+                <div class="bg-gradient-to-br from-slate-900 to-brand-900 text-white rounded-2xl p-6 shadow-md flex flex-col justify-between">
+                    <div>
+                        <span class="inline-block px-2.5 py-1 rounded-full bg-white/10 text-brand-100 text-xs font-medium mb-3">
+                            Kết quả dự báo (t+1)
+                        </span>
+                        <div class="flex items-baseline gap-2">
+                            <span id="predResultValue" class="text-5xl font-bold tracking-tight">--.--</span>
+                            <span class="text-2xl text-brand-200">°C</span>
+                        </div>
+                        <p id="predActualCompare" class="text-xs text-brand-100 mt-2">
+                            Nhập giá trị các ngày quá khứ và nhấn tính toán.
+                        </p>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-white/15">
+                        <p class="text-[11px] uppercase tracking-wider text-brand-200 font-semibold mb-1">So với Naive Baseline (y_t)</p>
+                        <p id="predNaiveCompare" class="text-sm font-medium text-white">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Detailed Substitution Breakdown -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+                <h3 class="text-sm font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                    <i data-lucide="sigma" class="w-4 h-4 text-brand-600"></i>
+                    Chi tiết thay số vào phương trình hồi quy (Phục vụ thuyết trình)
+                </h3>
+                <div id="predFormulaBreakdown" class="bg-slate-50 border border-slate-200 rounded-xl p-4 font-mono text-xs text-slate-700 leading-relaxed break-words">
+                    Chưa có phép tính nào được thực hiện.
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-slate-200 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <span>Đồ án cơ sở ngành Khoa học máy tính • Mã đề tài <strong>ML14</strong></span>
+            <span>Khoa Công nghệ thông tin • Trường Đại học Nha Trang • GVHD: Thầy Mai Cường Thọ</span>
+        </div>
+    </footer>
+
+    <!-- Application Logic -->
+    <script>
+        // ==========================================
+        // 1. GLOBAL STATE & CHARTS
+        // ==========================================
+        const state = {
+            trainRaw: [],
+            testRaw: [],
+            trainClean: [],
+            testClean: [],
+            currentLag: 7,
+            rollingWindow: 7,
+            bestModel: null,      // { lag, intercept, weights, valRmse, valMae }
+            valResults: [],       // [{ lag, rmse, mae }]
+            testPreds: [],        // [{ date, actual, lrPred, naivePred, month }]
+            charts: {
+                overview: null,
+                rolling: null,
+                testPred: null,
+                valLag: null,
+                monthlyError: null
+            }
+        };
+
+        // Utility: Show notification banner
+        function showBanner(type, message) {
+            const banner = document.getElementById('statusBanner');
+            const text = document.getElementById('statusText');
+            const icon = document.getElementById('statusIcon');
+            banner.className = 'mb-6 rounded-xl p-4 flex items-start gap-3 border shadow-sm transition-all ';
+            if (type === 'success') {
+                banner.className += 'bg-emerald-50 border-emerald-200 text-emerald-800';
+                icon.setAttribute('data-lucide', 'check-circle-2');
+            } else if (type === 'warning') {
+                banner.className += 'bg-amber-50 border-amber-200 text-amber-800';
+                icon.setAttribute('data-lucide', 'alert-triangle');
+            } else {
+                banner.className += 'bg-rose-50 border-rose-200 text-rose-800';
+                icon.setAttribute('data-lucide', 'alert-circle');
+            }
+            text.innerHTML = message;
+            banner.classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        // ==========================================
+        // 2. SAMPLE DATA GENERATOR (DELHI 2013-2017)
+        // ==========================================
+        function generateDemoDelhiData() {
+            // Seasonal Delhi climate curve matching real 2013-2017 meantemp patterns (~12°C Jan to ~34°C May/Jun)
+            const makeRange = (startStr, endStr, seed) => {
+                const rows = [];
+                let d = new Date(startStr + 'T00:00:00Z');
+                const end = new Date(endStr + 'T00:00:00Z');
+                let prev = 14.0;
+                let s = seed;
+                const rand = () => {
+                    s = (s * 16807) % 2147483647;
+                    return (s - 1) / 2147483646;
+                };
+                while (d <= end) {
+                    const startOfYear = new Date(Date.UTC(d.getUTCFullYear(), 0, 0));
+                    const dayOfYear = Math.floor((d - startOfYear) / 86400000);
+                    // Peak around day 160 (June)
+                    const seasonal = 25.0 - 11.5 * Math.cos(2 * Math.PI * (dayOfYear - 15) / 365.25);
+                    const noise = (rand() - 0.5) * 3.0;
+                    const temp = +(0.62 * prev + 0.38 * seasonal + noise * 0.65).toFixed(2);
+                    prev = temp;
+                    const yyyy = d.getUTCFullYear();
+                    const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+                    const dd = String(d.getUTCDate()).padStart(2, '0');
+                    rows.push({ date: `${yyyy}-${mm}-${dd}`, meantemp: temp });
+                    d.setUTCDate(d.getUTCDate() + 1);
+                }
+                return rows;
+            };
+            return {
+                train: makeRange('2013-01-01', '2016-12-31', 42),
+                test: makeRange('2017-01-01', '2017-04-24', 1337)
+            };
+        }
+
+        // ==========================================
+        // 3. CSV PARSER & DATA VALIDATION
+        // ==========================================
+        function parseCSV(text) {
+            const lines = text.trim().split(/\r?\n/);
+            if (lines.length < 2) return [];
+            const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+            const dateIdx = headers.findIndex(h => h.includes('date'));
+            const tempIdx = headers.findIndex(h => h.includes('meantemp'));
+            if (dateIdx === -1 || tempIdx === -1) {
+                throw new Error('File CSV phải chứa hai cột bắt buộc: `date` và `meantemp`.');
+            }
+            const result = [];
+            for (let i = 1; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (!line) continue;
+                const parts = line.split(',');
+                const dateStr = parts[dateIdx]?.trim();
+                const val = parseFloat(parts[tempIdx]?.trim());
+                result.push({ date: dateStr, meantemp: isNaN(val) ? null : val });
+            }
+            return result;
+        }
+
+        function processLoadedData(trainData, testData, sourceLabel) {
+            state.trainRaw = trainData;
+            state.testRaw = testData;
+
+            // 1. Check missing values
+            const missingTrain = trainData.filter(r => r.meantemp === null || !r.date).length;
+            const missingTest = testData.filter(r => r.meantemp === null || !r.date).length;
+
+            // 2. Sort by date ascending & remove invalid
+            const sortAndFilter = (arr) => arr
+                .filter(r => r.date && r.meantemp !== null)
+                .sort((a, b) => a.date.localeCompare(b.date));
+
+            let tTrain = sortAndFilter(trainData);
+            let tTest = sortAndFilter(testData);
+
+            // 3. Deduplicate within train and test
+            const dedup = (arr) => {
+                const seen = new Set();
+                let dups = 0;
+                const clean = [];
+                for (const item of arr) {
+                    if (seen.has(item.date)) {
+                        dups++;
+                    } else {
+                        seen.add(item.date);
+                        clean.push(item);
+                    }
+                }
+                return { clean, dups };
+            };
+            const dTrain = dedup(tTrain);
+            const dTest = dedup(tTest);
+
+            // 4. Check boundary overlap between train and test
+            const trainDates = new Set(dTrain.clean.map(r => r.date));
+            const boundaryDups = dTest.clean.filter(r => trainDates.has(r.date)).map(r => r.date);
+            // Quy tac thong nhat voi ma Python: giu ban ghi trong TEST, bo ban ghi trung khoi TRAIN
+            const testDates = new Set(dTest.clean.map(r => r.date));
+            const finalTrain = dTrain.clean.filter(r => !testDates.has(r.date));
+
+            state.trainClean = finalTrain;
+            state.testClean = dTest.clean;
+
+            // Update UI badges & integrity report
+            const badge = document.getElementById('dataSourceBadge');
+            badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200';
+            badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500"></span> ${sourceLabel}`;
+
+            const allTemps = [...state.trainClean, ...state.testClean].map(r => r.meantemp);
+            const mean = allTemps.reduce((a, b) => a + b, 0) / allTemps.length;
+            const min = Math.min(...allTemps);
+            const max = Math.max(...allTemps);
+
+            document.getElementById('statTotalRows').textContent = allTemps.length.toLocaleString('vi-VN');
+            document.getElementById('statSplitDetail').textContent = `(${state.trainClean.length} Train / ${state.testClean.length} Test)`;
+            document.getElementById('statMeanTemp').textContent = mean.toFixed(2);
+            document.getElementById('statMinMax').textContent = `${min.toFixed(1)} – ${max.toFixed(1)}`;
+            
+            const hasIssue = (missingTrain + missingTest + dTrain.dups + dTest.dups + boundaryDups.length) > 0;
+            const qualEl = document.getElementById('statQuality');
+            qualEl.innerHTML = hasIssue
+                ? `<i data-lucide="alert-circle" class="w-4 h-4 text-amber-500"></i><span class="text-amber-600">Đã làm sạch dữ liệu</span>`
+                : `<i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i><span class="text-emerald-600">Sạch 100%</span>`;
+
+            document.getElementById('checkInternalDup').innerHTML =
+                `Train: <strong>${dTrain.dups}</strong> ngày trùng • Test: <strong>${dTest.dups}</strong> ngày trùng.`;
+            document.getElementById('checkBoundaryDup').innerHTML = boundaryDups.length > 0
+                ? `<span class="text-amber-700 font-medium">Phát hiện ${boundaryDups.length} ngày trùng (${boundaryDups.join(', ')}). Đã loại bản ghi trùng khỏi tập Train và giữ bản ghi trong tập Test.</span>`
+                : `<span class="text-emerald-700 font-medium">Không có trùng lặp ranh giới.</span> (${state.trainClean[state.trainClean.length-1].date} → ${state.testClean[0].date})`;
+            document.getElementById('checkMissingValues').innerHTML =
+                `Train thiếu: <strong>${missingTrain}</strong> • Test thiếu: <strong>${missingTest}</strong>.`;
+
+            // Render charts & run initial model
+            renderOverviewChart();
+            updateFeaturesTab();
+            runFullPipeline();
+            lucide.createIcons();
+            showBanner('success', `Đã nạp thành công dữ liệu <strong>${sourceLabel}</strong> (${state.trainClean.length} dòng Train, ${state.testClean.length} dòng Test). Mô hình Hồi quy tuyến tính đã được huấn luyện tự động!`);
+        }
+
+        // ==========================================
+        // 4. LINEAR ALGEBRA & OLS REGRESSION (PURE JS)
+        // ==========================================
+        function solveLinearSystem(A, b) {
+            // Gaussian elimination with partial pivoting
+            const n = A.length;
+            const M = A.map((row, i) => [...row, b[i]]);
+            for (let i = 0; i < n; i++) {
+                let maxRow = i;
+                for (let k = i + 1; k < n; k++) {
+                    if (Math.abs(M[k][i]) > Math.abs(M[maxRow][i])) maxRow = k;
+                }
+                [M[i], M[maxRow]] = [M[maxRow], M[i]];
+                const pivot = M[i][i];
+                if (Math.abs(pivot) < 1e-12) continue;
+                for (let j = i; j <= n; j++) M[i][j] /= pivot;
+                for (let k = 0; k < n; k++) {
+                    if (k === i) continue;
+                    const factor = M[k][i];
+                    for (let j = i; j <= n; j++) M[k][j] -= factor * M[i][j];
+                }
+            }
+            return M.map(row => row[n]);
+        }
+
+        function fitOLS(X, y) {
+            // Adds intercept column of 1s
+            const n = X.length;
+            const p = X[0].length + 1;
+            const Xb = X.map(row => [1, ...row]);
+            // XtX = Xb^T * Xb (with tiny ridge 1e-8 for numerical stability)
+            const XtX = Array.from({ length: p }, () => Array(p).fill(0));
+            const Xty = Array(p).fill(0);
+            for (let i = 0; i < n; i++) {
+                for (let j = 0; j < p; j++) {
+                    Xty[j] += Xb[i][j] * y[i];
+                    for (let k = 0; k < p; k++) {
+                        XtX[j][k] += Xb[i][j] * Xb[i][k];
+                    }
+                }
+            }
+            for (let j = 1; j < p; j++) XtX[j][j] += 1e-8;
+            const beta = solveLinearSystem(XtX, Xty);
+            return { intercept: beta[0], weights: beta.slice(1) };
+        }
+
+        function predictOLS(model, xRow) {
+            let sum = model.intercept;
+            for (let i = 0; i < model.weights.length; i++) {
+                sum += model.weights[i] * xRow[i];
+            }
+            return sum;
+        }
+
+        function buildLagDataset(series, lag) {
+            // Strictly uses past observations [t, t-1, ..., t-lag+1] to predict t+1
+            const rows = [];
+            for (let i = lag; i < series.length; i++) {
+                const x = [];
+                for (let l = 1; l <= lag; l++) {
+                    x.push(series[i - l].meantemp);
+                }
+                rows.push({
+                    date: series[i].date,
+                    x,
+                    y: series[i].meantemp,
+                    naive: series[i - 1].meantemp
+                });
+            }
+            return rows;
+        }
+
+        function calcMetrics(actuals, preds) {
+            let sumAbs = 0;
+            let sumSq = 0;
+            const n = actuals.length;
+            for (let i = 0; i < n; i++) {
+                const err = actuals[i] - preds[i];
+                sumAbs += Math.abs(err);
+                sumSq += err * err;
+            }
+            return {
+                mae: sumAbs / n,
+                rmse: Math.sqrt(sumSq / n)
+            };
+        }
+
+        // ==========================================
+        // 5. FULL TRAINING, VALIDATION & EVALUATION
+        // ==========================================
+        function runFullPipeline() {
+            if (state.trainClean.length < 30 || state.testClean.length < 1) return;
+            const vSel = document.getElementById('valRatio').value;
+            const idx2016 = state.trainClean.findIndex(r => r.date >= '2016-01-01');
+            const splitIdx = (vSel === 'y2016' && idx2016 >= 30)
+                ? idx2016
+                : Math.floor(state.trainClean.length * (1 - (vSel === 'y2016' ? 0.2 : parseFloat(vSel))));
+            const subTrain = state.trainClean.slice(0, splitIdx);
+            const valSeries = state.trainClean.slice(splitIdx);
+
+            // Evaluate lags from 1 to 14 on validation set
+            state.valResults = [];
+            let bestLag = 1;
+            let bestValRmse = Infinity;
+
+            for (let k = 1; k <= 14; k++) {
+                const trainDS = buildLagDataset(subTrain, k);
+                const model = fitOLS(trainDS.map(d => d.x), trainDS.map(d => d.y));
+                // Include last k points of subTrain as history for valSeries (no leakage)
+                const valWithHistory = [...subTrain.slice(-k), ...valSeries];
+                const valDS = buildLagDataset(valWithHistory, k);
+                const valPreds = valDS.map(d => predictOLS(model, d.x));
+                const metrics = calcMetrics(valDS.map(d => d.y), valPreds);
+                state.valResults.push({ lag: k, rmse: metrics.rmse, mae: metrics.mae });
+                if (metrics.rmse < bestValRmse) {
+                    bestValRmse = metrics.rmse;
+                    bestLag = k;
+                }
+            }
+
+            // Retrain final model on FULL trainClean with bestLag
+            const fullTrainDS = buildLagDataset(state.trainClean, bestLag);
+            const finalModel = fitOLS(fullTrainDS.map(d => d.x), fullTrainDS.map(d => d.y));
+            state.bestModel = { lag: bestLag, ...finalModel, valRmse: bestValRmse };
+
+            // Predict on Test (using last bestLag days of Train only as initial lag history)
+            const testWithHistory = [...state.trainClean.slice(-bestLag), ...state.testClean];
+            const testDS = buildLagDataset(testWithHistory, bestLag);
+            const lrPreds = testDS.map(d => predictOLS(finalModel, d.x));
+            const naivePreds = testDS.map(d => d.naive);
+            const actuals = testDS.map(d => d.y);
+
+            const lrMetrics = calcMetrics(actuals, lrPreds);
+            const naiveMetrics = calcMetrics(actuals, naivePreds);
+            const improvement = ((naiveMetrics.rmse - lrMetrics.rmse) / naiveMetrics.rmse) * 100;
+
+            state.testPreds = testDS.map((d, i) => ({
+                date: d.date,
+                month: d.date.slice(0, 7),
+                actual: d.y,
+                lrPred: lrPreds[i],
+                naivePred: naivePreds[i]
+            }));
+
+            // Update UI KPIs
+            document.getElementById('resBestLag').textContent = `k = ${bestLag} ngày`;
+            document.getElementById('resLRMae').textContent = `${lrMetrics.mae.toFixed(3)}°C`;
+            document.getElementById('resLRRmse').textContent = `${lrMetrics.rmse.toFixed(3)}°C`;
+            document.getElementById('resNaiveMae').textContent = `${naiveMetrics.mae.toFixed(3)}°C`;
+            document.getElementById('resNaiveRmse').textContent = `${naiveMetrics.rmse.toFixed(3)}°C`;
+            document.getElementById('resImprovement').textContent = improvement >= 0
+                ? `↓ ${improvement.toFixed(2)}%`
+                : `↑ ${Math.abs(improvement).toFixed(2)}%`;
+
+            // Display equation
+            const terms = finalModel.weights.map((w, i) => {
+                const sign = w >= 0 ? '+' : '-';
+                return `${sign} ${Math.abs(w).toFixed(4)}·y(t-${i})`;
+            }).join(' ');
+            document.getElementById('equationDisplay').textContent =
+                `ŷ(t+1) = ${finalModel.intercept.toFixed(4)} ${terms}`;
+
+            renderValidationChart();
+            renderTestPredChart();
+            renderMonthlyErrorAnalysis();
+            setupPredictTab();
+        }
+
+        // ==========================================
+        // 6. CHARTS RENDERING
+        // ==========================================
+        function destroyChart(key) {
+            if (state.charts[key]) {
+                state.charts[key].destroy();
+                state.charts[key] = null;
+            }
+        }
+
+        function renderOverviewChart() {
+            destroyChart('overview');
+            const ctx = document.getElementById('overviewChart').getContext('2d');
+            const trainLabels = state.trainClean.map(d => d.date);
+            const testLabels = state.testClean.map(d => d.date);
+            const labels = [...trainLabels, ...testLabels];
+            const trainSeries = [...state.trainClean.map(d => d.meantemp), ...Array(testLabels.length).fill(null)];
+            const testSeries = [...Array(trainLabels.length).fill(null), ...state.testClean.map(d => d.meantemp)];
+
+            state.charts.overview = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        { label: 'Train (meantemp)', data: trainSeries, borderColor: '#0284c7', borderWidth: 1.5, pointRadius: 0, tension: 0.1 },
+                        { label: 'Test (meantemp)', data: testSeries, borderColor: '#f59e0b', borderWidth: 2, pointRadius: 0, tension: 0.1 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        x: { ticks: { maxTicksLimit: 8, font: { size: 11 } }, grid: { display: false } },
+                        y: { title: { display: true, text: '°C', font: { size: 11 } }, grid: { color: '#f1f5f9' } }
+                    }
+                }
+            });
+        }
+
+        function updateFeaturesTab() {
+            if (state.trainClean.length === 0) return;
+            const lag = parseInt(document.getElementById('lagSelect').value);
+            const rollWin = parseInt(document.getElementById('rollingSelect').value);
+            state.currentLag = lag;
+            state.rollingWindow = rollWin;
+            document.getElementById('lagValDisplay').textContent = lag;
+
+            // Update Rolling Mean Chart (last 180 days of train)
+            destroyChart('rolling');
+            const subset = state.trainClean.slice(-180);
+            const rollingVals = subset.map((_, idx) => {
+                if (idx < rollWin - 1) return null;
+                let sum = 0;
+                for (let j = idx - rollWin + 1; j <= idx; j++) sum += subset[j].meantemp;
+                return +(sum / rollWin).toFixed(2);
+            });
+            const ctx = document.getElementById('rollingChart').getContext('2d');
+            state.charts.rolling = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: subset.map(d => d.date),
+                    datasets: [
+                        { label: 'Thực tế (meantemp)', data: subset.map(d => d.meantemp), borderColor: '#94a3b8', borderWidth: 1.5, pointRadius: 0 },
+                        { label: `Trung bình trượt (${rollWin} ngày)`, data: rollingVals, borderColor: '#10b981', borderWidth: 2.5, pointRadius: 0 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { ticks: { maxTicksLimit: 8, font: { size: 11 } }, grid: { display: false } },
+                        y: { title: { display: true, text: '°C', font: { size: 11 } }, grid: { color: '#f1f5f9' } }
+                    }
+                }
+            });
+
+            // Update Lag Table (first 15 rows)
+            const ds = buildLagDataset(state.trainClean, lag).slice(0, 15);
+            const thead = document.getElementById('lagTableHead');
+            const tbody = document.getElementById('lagTableBody');
+            let headHtml = `<tr><th class="px-3 py-2.5 border-b whitespace-nowrap">Ngày mục tiêu (t+1)</th><th class="px-3 py-2.5 border-b bg-brand-50 text-brand-800 whitespace-nowrap">Target y(t+1)</th>`;
+            for (let l = 1; l <= lag; l++) {
+                headHtml += `<th class="px-3 py-2.5 border-b whitespace-nowrap">lag_${l} (t-${l-1})</th>`;
+            }
+            headHtml += `</tr>`;
+            thead.innerHTML = headHtml;
+
+            tbody.innerHTML = ds.map(row => {
+                let tr = `<tr class="hover:bg-slate-50"><td class="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">${row.date}</td><td class="px-3 py-2 font-semibold text-brand-700 bg-brand-50/40 whitespace-nowrap">${row.y.toFixed(2)}°C</td>`;
+                row.x.forEach(val => { tr += `<td class="px-3 py-2 text-slate-600 whitespace-nowrap">${val.toFixed(2)}</td>`; });
+                tr += `</tr>`;
+                return tr;
+            }).join('');
+        }
+
+        function renderValidationChart() {
+            destroyChart('valLag');
+            const ctx = document.getElementById('valLagChart').getContext('2d');
+            state.charts.valLag = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: state.valResults.map(r => `k=${r.lag}`),
+                    datasets: [
+                        { label: 'RMSE', data: state.valResults.map(r => r.rmse), borderColor: '#0284c7', backgroundColor: '#0284c7', borderWidth: 2, tension: 0.2 },
+                        { label: 'MAE', data: state.valResults.map(r => r.mae), borderColor: '#10b981', backgroundColor: '#10b981', borderWidth: 2, tension: 0.2 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { title: { display: true, text: 'Sai số (°C)', font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+        }
+
+        function renderTestPredChart() {
+            destroyChart('testPred');
+            const ctx = document.getElementById('testPredChart').getContext('2d');
+            state.charts.testPred = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: state.testPreds.map(d => d.date),
+                    datasets: [
+                        { label: 'Thực tế (meantemp)', data: state.testPreds.map(d => d.actual), borderColor: '#0f172a', borderWidth: 2, pointRadius: 1.5 },
+                        { label: 'Linear Regression', data: state.testPreds.map(d => d.lrPred), borderColor: '#0284c7', borderWidth: 2, pointRadius: 0 },
+                        { label: 'Naive Baseline', data: state.testPreds.map(d => d.naivePred), borderColor: '#f59e0b', borderWidth: 1.5, borderDash: [5, 5], pointRadius: 0 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    scales: {
+                        x: { ticks: { maxTicksLimit: 8, font: { size: 11 } }, grid: { display: false } },
+                        y: { title: { display: true, text: '°C', font: { size: 11 } }, grid: { color: '#f1f5f9' } }
+                    }
+                }
+            });
+        }
+
+        function renderMonthlyErrorAnalysis() {
+            const groups = {};
+            for (const row of state.testPreds) {
+                if (!groups[row.month]) groups[row.month] = { count: 0, lrSum: 0, naiveSum: 0 };
+                groups[row.month].count++;
+                groups[row.month].lrSum += Math.abs(row.actual - row.lrPred);
+                groups[row.month].naiveSum += Math.abs(row.actual - row.naivePred);
+            }
+            const months = Object.keys(groups).sort();
+            const lrMaes = months.map(m => +(groups[m].lrSum / groups[m].count).toFixed(3));
+            const naiveMaes = months.map(m => +(groups[m].naiveSum / groups[m].count).toFixed(3));
+
+            destroyChart('monthlyError');
+            const ctx = document.getElementById('monthlyErrorChart').getContext('2d');
+            state.charts.monthlyError = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: months,
+                    datasets: [
+                        { label: 'Linear Regression (MAE)', data: lrMaes, backgroundColor: '#0284c7', borderRadius: 6 },
+                        { label: 'Naive Baseline (MAE)', data: naiveMaes, backgroundColor: '#f59e0b', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, title: { display: true, text: 'MAE (°C)', font: { size: 11 } }, grid: { color: '#f1f5f9' } },
+                        x: { grid: { display: false } }
+                    }
+                }
+            });
+
+            document.getElementById('monthlyErrorTableBody').innerHTML = months.map((m, i) => {
+                const diff = lrMaes[i] - naiveMaes[i];
+                const diffClass = diff <= 0 ? 'text-emerald-600 font-semibold' : 'text-rose-600';
+                return `
+                    <tr class="hover:bg-slate-50">
+                        <td class="px-4 py-2.5 font-medium text-slate-800">${m}</td>
+                        <td class="px-4 py-2.5 text-slate-600">${groups[m].count}</td>
+                        <td class="px-4 py-2.5 font-semibold text-brand-700">${lrMaes[i].toFixed(3)}</td>
+                        <td class="px-4 py-2.5 text-slate-600">${naiveMaes[i].toFixed(3)}</td>
+                        <td class="px-4 py-2.5 ${diffClass}">${diff > 0 ? '+' : ''}${diff.toFixed(3)}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        // ==========================================
+        // 7. INTERACTIVE PREDICTION TAB
+        // ==========================================
+        let sampleActualForCompare = null;
+
+        function setupPredictTab() {
+            if (!state.bestModel) return;
+            const k = state.bestModel.lag;
+            document.getElementById('predKLabel').textContent = k;
+            const grid = document.getElementById('predictInputsGrid');
+            grid.innerHTML = '';
+            const lastDays = state.testClean.slice(-k);
+            for (let i = 0; i < k; i++) {
+                const val = lastDays[k - 1 - i]?.meantemp ?? 25.0;
+                const label = i === 0 ? 'Ngày t (gần nhất)' : `Ngày t - ${i}`;
+                grid.innerHTML += `
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">${label}</label>
+                        <div class="flex items-center gap-1">
+                            <input type="number" step="0.1" data-lag-idx="${i}" value="${val.toFixed(2)}" class="pred-input w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-sm font-medium text-slate-800 focus:outline-none focus:border-brand-500">
+                            <span class="text-xs text-slate-500">°C</span>
+                        </div>
+                    </div>`;
+            }
+            sampleActualForCompare = null;
+            calculatePrediction();
+        }
+
+        function calculatePrediction() {
+            if (!state.bestModel) return;
+            const inputs = Array.from(document.querySelectorAll('.pred-input')).map(el => parseFloat(el.value) || 0);
+            const pred = predictOLS(state.bestModel, inputs);
+            const naive = inputs[0];
+
+            document.getElementById('predResultValue').textContent = pred.toFixed(2);
+            document.getElementById('predNaiveCompare').textContent = `Naive dự báo: ${naive.toFixed(2)}°C (chênh lệch ${(pred - naive >= 0 ? '+' : '') + (pred - naive).toFixed(2)}°C)`;
+
+            if (sampleActualForCompare !== null) {
+                const err = Math.abs(sampleActualForCompare - pred);
+                document.getElementById('predActualCompare').innerHTML =
+                    `Giá trị thực tế: <strong>${sampleActualForCompare.toFixed(2)}°C</strong> • Sai số tuyệt đối: <strong>${err.toFixed(2)}°C</strong>`;
+            } else {
+                document.getElementById('predActualCompare').textContent = 'Dự báo cho ngày kế tiếp (chưa có dữ liệu thực tế tương lai).';
+            }
+
+            // Detailed substitution breakdown
+            const parts = state.bestModel.weights.map((w, i) => `(${w.toFixed(4)} × ${inputs[i].toFixed(2)})`);
+            document.getElementById('predFormulaBreakdown').innerHTML =
+                `ŷ(t+1) = ${state.bestModel.intercept.toFixed(4)} + ${parts.join(' + ')}<br><br>` +
+                `<strong>⇒ ŷ(t+1) = ${pred.toFixed(4)} ≈ ${pred.toFixed(2)} °C</strong>`;
+        }
+
+        // ==========================================
+        // 8. EVENT LISTENERS & INITIALIZATION
+        // ==========================================
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('tab-active');
+                    b.classList.add('text-slate-600');
+                });
+                btn.classList.add('tab-active');
+                btn.classList.remove('text-slate-600');
+                document.querySelectorAll('.tab-content').forEach(sec => sec.classList.add('hidden'));
+                document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+            });
+        });
+
+        const loadDemo = () => {
+            const demo = generateDemoDelhiData();
+            document.getElementById('trainFileStatus').textContent = 'Dữ liệu mẫu (2013–2016)';
+            document.getElementById('testFileStatus').textContent = 'Dữ liệu mẫu (2017)';
+            processLoadedData(demo.train, demo.test, 'Dữ liệu mẫu Delhi 2013–2017');
+        };
+        ['btnLoadDemoTop','btnLoadDemoMain'].forEach(id => { document.getElementById(id).style.display = 'none'; }); // da bo nut du lieu mau (du lieu gia)
+
+        // File upload handling
+        let uploadedTrain = null;
+        let uploadedTest = null;
+        const handleFileRead = (file, type) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const parsed = parseCSV(e.target.result);
+                    if (type === 'train') {
+                        uploadedTrain = parsed;
+                        document.getElementById('trainFileStatus').textContent = `✓ ${file.name} (${parsed.length} dòng)`;
+                    } else {
+                        uploadedTest = parsed;
+                        document.getElementById('testFileStatus').textContent = `✓ ${file.name} (${parsed.length} dòng)`;
+                    }
+                    if (uploadedTrain && uploadedTest) {
+                        processLoadedData(uploadedTrain, uploadedTest, 'File CSV từ máy tính');
+                    }
+                } catch (err) {
+                    showBanner('error', err.message);
+                }
+            };
+            reader.readAsText(file);
+        };
+
+        document.getElementById('trainFileInput').addEventListener('change', (e) => {
+            if (e.target.files[0]) handleFileRead(e.target.files[0], 'train');
+        });
+        document.getElementById('testFileInput').addEventListener('change', (e) => {
+            if (e.target.files[0]) handleFileRead(e.target.files[0], 'test');
+        });
+
+        // Drag and drop
+        const dropzone = document.getElementById('dropzone');
+        dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('dropzone-active'); });
+        dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dropzone-active'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('dropzone-active');
+            const files = Array.from(e.dataTransfer.files);
+            files.forEach(file => {
+                if (file.name.toLowerCase().includes('train')) handleFileRead(file, 'train');
+                else if (file.name.toLowerCase().includes('test')) handleFileRead(file, 'test');
+            });
+        });
+
+        // Feature controls
+        document.getElementById('lagSelect').addEventListener('input', updateFeaturesTab);
+        document.getElementById('rollingSelect').addEventListener('change', updateFeaturesTab);
+        document.getElementById('btnRunModel').addEventListener('click', runFullPipeline);
+        document.getElementById('valRatio').addEventListener('change', runFullPipeline);
+
+        // Predict controls
+        document.getElementById('btnCalculatePred').addEventListener('click', () => {
+            sampleActualForCompare = null;
+            calculatePrediction();
+        });
+        document.getElementById('btnPickSampleDay').addEventListener('click', setupPredictTab);
+        document.getElementById('btnRandomDay').addEventListener('click', () => {
+            if (!state.bestModel || state.testClean.length <= state.bestModel.lag) return;
+            const k = state.bestModel.lag;
+            const idx = k + Math.floor(Math.random() * (state.testClean.length - k));
+            const inputs = document.querySelectorAll('.pred-input');
+            for (let i = 0; i < k; i++) {
+                inputs[i].value = state.testClean[idx - 1 - i].meantemp.toFixed(2);
+            }
+            sampleActualForCompare = state.testClean[idx].meantemp;
+            calculatePrediction();
+        });
+
+        // Init icons & auto-load demo on first visit
+        window.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            // Khong tu dong nap du lieu mau (du lieu gia). Nguoi dung tu nap 2 file CSV that.
+        });
+    </script>
+</body>
+</html>
